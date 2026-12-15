@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests and vet
+        run: |
+          go test -v ./...
+          go vet ./...
+
+      - name: Build Linux release archives
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+
+          for ARCH in amd64 arm64; do
+            STAGE="dist/stage-${ARCH}"
+            mkdir -p "${STAGE}"
+            CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" go build -trimpath -ldflags="-s -w" -o "${STAGE}/qac" ./cmd/qac
+            FILES="qac"
+            if [[ -f LICENSE ]]; then
+              cp LICENSE "${STAGE}/LICENSE"
+              FILES="${FILES} LICENSE"
+            fi
+            tar -C "${STAGE}" -czf "dist/qac-${VERSION}-linux-${ARCH}.tar.gz" ${FILES}
+            rm -rf "${STAGE}"
+          done
+
+          (
+            cd dist
+            sha256sum "qac-${VERSION}-linux-amd64.tar.gz" "qac-${VERSION}-linux-arm64.tar.gz" > checksums.txt
+          )
+
+          SHA_AMD64="$(awk '/linux-amd64\.tar\.gz$/ {print $1}' dist/checksums.txt)"
+          SHA_ARM64="$(awk '/linux-arm64\.tar\.gz$/ {print $1}' dist/checksums.txt)"
+
+          sed \
+            -e "s/^pkgver=.*/pkgver=${VERSION}/" \
+            -e "s/^sha256sums_x86_64=.*/sha256sums_x86_64=('${SHA_AMD64}')/" \
+            -e "s/^sha256sums_aarch64=.*/sha256sums_aarch64=('${SHA_ARM64}')/" \
+            packaging/aur/qac-bin/PKGBUILD > dist/PKGBUILD
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            dist/qac-*-linux-*.tar.gz \
+            dist/checksums.txt \
+            dist/PKGBUILD

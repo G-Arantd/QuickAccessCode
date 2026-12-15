@@ -1,0 +1,28 @@
+# Maintainer: G-Arantd
+pkgname=qac-bin
+_pkgname=qac
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="TUI to quickly open local Git repositories in VSCodium"
+arch=('x86_64' 'aarch64')
+url="https://github.com/G-Arantd/QuickAccessCode"
+license=('MIT')
+depends=('git')
+optdepends=(
+    'vscodium-bin: VSCodium editor (AUR)'
+    'vscodium: VSCodium editor built from source (AUR)'
+)
+provides=("${_pkgname}")
+conflicts=("${_pkgname}")
+options=('!strip')
+source_x86_64=("${_pkgname}-${pkgver}-linux-amd64.tar.gz::${url}/releases/download/v${pkgver}/${_pkgname}-${pkgver}-linux-amd64.tar.gz")
+source_aarch64=("${_pkgname}-${pkgver}-linux-arm64.tar.gz::${url}/releases/download/v${pkgver}/${_pkgname}-${pkgver}-linux-arm64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+    install -Dm755 "${srcdir}/${_pkgname}" "${pkgdir}/usr/bin/${_pkgname}"
+    if [[ -f "${srcdir}/LICENSE" ]]; then
+        install -Dm644 "${srcdir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    fi
+}
